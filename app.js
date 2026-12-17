@@ -216,30 +216,37 @@ function matches(rows) {
 }
 function reviewTable(t) {
   if(!t?.rows?.length) return '';
-  return `${t.title?`<h3>${esc(t.title)}</h3>`:''}<div class="table-scroll"><table>
+  return `<div class="review-table">${t.title?`<h3>${esc(t.title)}</h3>`:''}${para(t.intro)}<div class="table-scroll"><table>
     <thead><tr>${list(t.headers,h=>`<th>${esc(h)}</th>`)}</tr></thead>
-    <tbody>${list(t.rows,row=>`<tr>${list(row,v=>`<td>${esc(v)}</td>`)}</tr>`)}</tbody></table></div>`;
+    <tbody>${list(t.rows,row=>`<tr>${list(row,v=>`<td>${esc(v)}</td>`)}</tr>`)}</tbody></table></div>
+    ${t.footnote?`<small>${esc(t.footnote)}</small>`:''}</div>`;
 }
-const para=s=>s?`<p>${esc(s)}</p>`:'';
+const para=s=>s?list(s.split(/\r?\n/),line=>/^\s*>/.test(line)
+  ?`<blockquote class="review-quote">${esc(line.replace(/^\s*>\s*/,''))}</blockquote>`
+  :line?`<p>${esc(line)}</p>`:''):'';
+const bullets=items=>items?.length?`<ul>${list(items,s=>`<li>${esc(s)}</li>`)}</ul>`:'';
 function board(b) {
-  return `<article class="blame">
-    <small>${esc(b.scope)}</small><h3>${esc(b.map)}　${esc(b.scoreline)}</h3>
-    <strong class="bad">${esc(b.issue)}</strong>${list(b.paragraphs||[],para)}
-    <h4>责任排序</h4><div class="chain">${list(b.order,(name,i)=>`${i?' › ':''}<span>${esc(name)}</span>`)}</div>
-    ${list(b.reasons||[],x=>`<p><b>${esc(x.rank)} · ${esc(x.player)} ${esc(x.tag||'')}</b><br>${esc(x.detail)}</p>`)}
-    ${list(b.tables||[],reviewTable)}
-    ${b.keyRounds?.length?'<h4>致命回合</h4>':''}
-    ${list(b.keyRounds||[],x=>`<p><strong class="bad">R${esc(x.round)}</strong>　${esc(x.detail)}</p>`)}
+  const win=b.type==='win'||!b.order.length;
+  const rounds=b.keyRounds||[];
+  return `<article class="blame${win?' win':''}">
+    <small>${esc(b.scope)}${win?' · 胜场复盘':''}</small><h3>${esc(b.map)}　${esc(b.scoreline)}</h3>
+    <strong class="${win?'good':'bad'}">${esc(b.issue)}</strong>
+    ${list(b.tables||[],reviewTable)}${bullets(b.bullets)}${list(b.paragraphs||[],para)}
+    ${rounds.length?'<h4>关键回合</h4>':''}
+    ${b.roundHeaders?reviewTable({headers:b.roundHeaders,rows:rounds.map(x=>[`第${x.round}回合`,x.detail])}):
+      list(rounds,x=>`<p><strong class="bad">第${esc(x.round)}回合</strong>：${esc(x.detail)}</p>`)}
+    ${win?'':`<h4>责任排序</h4><div class="chain">${list(b.order,(name,i)=>`${i?' › ':''}<span>${esc(name)}</span>`)}</div>
+    ${list(b.reasons||[],x=>`<p><b>${esc(x.tag||x.rank+'.')}${x.tag?'：':' '}${esc(x.player)}${x.tag?'':'：'}</b><br>${esc(x.detail)}</p>`)}`}
     ${para(b.closing)}${b.footnote?`<small>${esc(b.footnote)}</small>`:''}</article>`;
 }
 function playerCard(p) {
   return `<article class="critique">
     <div class="card-head"><h3>${esc(p.badge||'')} #${esc(p.rank)}　${esc(p.player)}</h3>
-      <strong>${esc(p.score)}/${esc(p.maxScore)}</strong></div>
+      <strong>综合评价：${p.score==null?"—":Number(p.score).toFixed(1)}/${esc(p.maxScore)}</strong></div>
     <b>${esc(p.archetype)}</b>
     ${p.score!=null?`<progress aria-label="锐评评分" value="${Number(p.score)}" max="${Number(p.maxScore)}"></progress>`:''}
-    ${para(p.summary)}${p.bullets?.length?`<ul>${list(p.bullets,s=>`<li>${esc(s)}</li>`)}</ul>`:''}
-    ${list(p.paragraphs||[],para)}${reviewTable(p.subTable)}
+    ${para(p.summary)}${bullets(p.bullets)}
+    ${reviewTable(p.subTable)}${list(p.paragraphs||[],para)}
     ${p.roast?`<blockquote>锐评：${esc(p.roast)}</blockquote>`:''}
     ${p.advice?'<b>改进建议</b>'+para(p.advice):''}</article>`;
 }
@@ -247,11 +254,14 @@ function issue(r) {
   if(!r) return '暂无符合条件的复盘';
   if(r.html&&!r.playerReviews?.length&&!r.blameBoards?.length&&!r.insights) return r.html;
   const x=r.insights||{};
-  return `<small>${esc(r.date)}　${esc(r.record?.label)}</small><h1>${esc(r.title)}</h1>
+  return `<small>${esc(r.date)}　${r.record?`战绩：${esc(r.record.label)}`:''}</small><h1>${esc(r.title)}</h1>
     ${para(r.headline)}${reviewTable(r.ranking)}
-    ${r.blameBoards?.length?'<h2>背锅排序专区</h2>'+list(r.blameBoards,board):''}
+    ${list((x.tables||[]).filter(t=>t.placement==='overview'),reviewTable)}
     ${r.playerReviews?.length?'<h2>逐人锐评</h2>'+list(r.playerReviews,playerCard):''}
-    ${r.insights?'<h2>核心发现</h2>':''}${para(x.summary)}${list(x.tables||[],reviewTable)}
+    ${r.blameBoards?.length?'<h2>分场复盘与背锅排序</h2>'+list(r.blameBoards,board):''}
+    ${r.insights?'<h2>核心发现</h2>':''}
+    ${list((x.tables||[]).filter(t=>t.placement!=='overview'),reviewTable)}
+    ${x.heading?`<h3>${esc(x.heading)}</h3>`:''}${para(x.summary)}
     ${list(x.paragraphs||[],para)}
     ${x.lineupAdvice?'<h3>下次五排分工建议</h3>'+reviewTable(x.lineupAdvice):''}
     ${para(x.closing)}${r.footnote?`<footer>${esc(r.footnote)}</footer>`:''}
@@ -317,7 +327,7 @@ function reviews(entries,stats) {
       active??=ids[0];
       return `<details ${n?'':'open'}><summary>${esc(month)} (${ids.length}期)</summary>${list(ids,i=>{
         const r=rows[i], mvp=r.playerReviews?.find(p=>p.rank===1);
-        const first=[...new Set((r.blameBoards||[]).map(b=>b.order[0]))];
+        const first=[...new Set((r.blameBoards||[]).flatMap(b=>b.order.slice(0,1)))];
         return `<button aria-pressed="${i===active}" data-review="${i}">${esc(r.date||r.title)}
           ${r.record?tag(`${r.record.wins}胜${r.record.losses}负`):''}
           ${first.length?`<span>头号背锅 · ${first.map(esc).join(' / ')}</span>`:''}

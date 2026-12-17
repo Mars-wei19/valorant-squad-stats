@@ -207,3 +207,9 @@ details h3{margin-top:24px}
   .archive input{font-size:16px}
   .review-article-wrap{overflow-x:auto}
 }
+
+.review-article-wrap .blame.win{border-left-color:var(--cyan)}
+.blame.win>strong{color:var(--cyan)}
+.review-table{margin:16px 0}
+.review-table>small{display:block;margin-top:6px;color:var(--muted)}
+.review-article-wrap .review-quote{margin:12px 0;padding:12px 16px;border-left:3px solid var(--cyan);background:rgba(0,229,190,.08);color:var(--ink)}
