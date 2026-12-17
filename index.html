@@ -80,6 +80,7 @@
             <h2 class="section-title">全员综合战绩榜</h2>
             <p class="section-desc">点击表头按该列升降序排列，点击任意操作者行查看个人完整档案。</p>
           </div>
+          <label class="filters">统计范围 <select id="overview-range"></select></label>
           <div class="sort-status" id="overview-sort-status"></div>
         </div>
         <div class="hud-card table-card">
@@ -115,6 +116,11 @@
           </div>
           <div class="matches-filter-meta" id="matches-meta"></div>
         </div>
+        <div class="filters">
+          <select id="match-month" aria-label="月份"></select>
+          <select id="match-map" aria-label="地图"></select>
+          <button id="expand-days">全部展开</button><button id="latest-day">仅展开最新一天</button>
+        </div>
         <div class="matches-list" id="matches-list"></div>
       </section>
 
@@ -126,8 +132,20 @@
             <p class="section-desc">基于本地对局记分板与逐回合击杀事件整理的夜场复盘记录。</p>
           </div>
         </div>
-        <div class="review-selector" id="review-selector"></div>
-        <div class="hud-card review-article-wrap" id="review-content"></div>
+        <section class="hud-card leaderboard">
+          <div class="filters"><h3>历史背锅总榜 &amp; 锐评均分</h3><select aria-label="总榜时间范围" id="blame-range"></select></div>
+          <div id="blame-stats"></div>
+        </section>
+        <div class="archive">
+          <aside>
+            <div class="filters">
+              <select id="review-sort" aria-label="月内排序"><option value="date">最新日期</option><option value="rate">胜率优先</option><option value="count">场次优先</option></select>
+              <input id="review-player" type="search" placeholder="搜索玩家名" aria-label="搜索玩家名">
+            </div>
+            <div class="review-selector" id="review-selector"></div>
+          </aside>
+          <div class="hud-card review-article-wrap" id="review-content"></div>
+        </div>
       </section>
     </main>
 

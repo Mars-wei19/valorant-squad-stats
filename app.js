@@ -47,12 +47,49 @@ function cells(row,keys) {
 function table(headers,keys,rows,prefix) {
   return `<div class="table-scroll"><table class="data-table"><thead><tr>${list(headers.concat(keys.map(k=>labels[k])),h=>`<th>${h}</th>`)}</tr></thead><tbody>${list(rows,r=>`<tr>${prefix(r)}${cells(r,keys)}</tr>`)}</tbody></table></div>`;
 }
-function overview(players,open) {
+function options(id,first,values,extra='') {
+  set(id,'<option value="">'+first+'</option>'+extra+list([...new Set(values)].sort().reverse(),v=>`<option>${esc(v)}</option>`));
+}
+function rangeOptions(id,months,week=false) {
+  options(id,'全部',months,(week?'<option value="7">近7天</option>':'')+'<option value="30">近30天</option>');
+}
+function inRange(date,range) {
+  if (!range) return true;
+  if (range.includes('-')) return date?.startsWith(range);
+  const now=new Date();
+  const age=Date.UTC(now.getFullYear(),now.getMonth(),now.getDate())-Date.parse(date);
+  return age>=0 && age<Number(range)*86400000;
+}
+function aggregate(rows) {
+  const sum=k=>rows.some(r=>r[k]==null)?null:rows.reduce((n,r)=>n+r[k],0);
+  const ratio=(a,b,scale=1)=>a==null||!b?null:Number((scale*a/b).toFixed(2));
+  const p={matches:rows.length,wins:rows.filter(r=>r.won).length};
+  for(const k of 'kills deaths assists damage head body leg fk plants defuses clutchCount rounds tripleKillCount quadraKillCount pentaKillCount sixKillCount fd fkWins tradeKills tradedDeaths kastRounds statsScore hits multi objectives'.split(' ')) p[k]=sum(k);
+  for(const k of ['head','body','leg']) p[k+'Rate']=ratio(p[k],p.hits,100);
+  return Object.assign(p,{
+    losses:p.matches-p.wins,winRate:ratio(p.wins,p.matches,100),
+    kd:ratio(p.kills,p.deaths),kda:ratio(p.kills+p.assists,p.deaths),
+    acs:ratio(p.statsScore,p.rounds),adr:ratio(p.damage,p.rounds),
+    rating:ratio(sum('performanceScore'),p.matches),kast:ratio(p.kastRounds,p.rounds,100),
+    fkDiff:p.fd==null?null:p.fk-p.fd,fkWinRate:ratio(p.fkWins,p.fk,100)
+  });
+}
+function overview(all,open) {
+  rangeOptions('overview-range',all.flatMap(p=>p.history.map(m=>m.time.slice(0,7))),true);
+  let players=all;
+  el('overview-range').onchange=()=>{
+    const range=el('overview-range').value;
+    players=range?all.flatMap(p=>{
+      const rows=p.history.filter(m=>inRange(m.time.slice(0,10),range));
+      return rows.length?[{name:p.name,...aggregate(rows)}]:[];
+    }):all;
+    draw();
+  };
   let key='rating', dir=-1;
   const keys=Object.keys(labels);
   function draw() {
     const arrow=dir===1?'↑':'↓';
-    set('overview-sort-status',labels[key]+' '+arrow+' '+(dir===1?'升序':'降序'));
+    set('overview-sort-status',(players.length?'':'暂无对局 · ')+labels[key]+' '+arrow+' '+(dir===1?'升序':'降序'));
     set('overview-thead-row','<th>操作者</th>'+list(keys,k=>
       `<th aria-sort="${k!==key?'none':dir===1?'ascending':'descending'}"><button data-key="${k}">${labels[k]} ${k===key?arrow:'↕'}</button></th>`));
     const order=players.map((_,i)=>i).sort((a,b)=>{
@@ -71,7 +108,7 @@ function overview(players,open) {
   };
   el('overview-tbody').onclick=e=>{
     const tr=e.target.closest('tr');
-    if(tr) open(Number(tr.dataset.index));
+    if(tr) open(all.findIndex(p=>p.name===players[tr.dataset.index].name));
   };
   draw();
 }
@@ -135,8 +172,38 @@ function matchCard(m,n) {
 }
 function matches(rows) {
   const box=el('matches-list');
-  set('matches-meta',rows.length+' 场对局');
-  box.innerHTML=list(rows,matchCard);
+  options('match-month','全部月份',rows.map(m=>m.month));
+  options('match-map','全部地图',rows.map(m=>m.map));
+  let days;
+  function draw() {
+    const month=el('match-month').value, map=el('match-map').value;
+    days=new Map();
+    let count=0;
+    rows.forEach((m,i)=>{
+      if((month&&month!==m.month)||(map&&map!==m.map)) return;
+      if(!days.has(m.date)) days.set(m.date,[]);
+      days.get(m.date).push(i);
+      count++;
+    });
+    set('matches-meta',count+' 场对局');
+    box.innerHTML=list([...days],([date,ids],i)=>`<details class="day" data-day="${date}" ${i?'':'open'}>
+      <summary>${date} · ${ids.length} 场</summary><div>${i?'':cards(ids)}</div></details>`)||'暂无对局';
+  }
+  const cards=ids=>list(ids,i=>matchCard(rows[i],i));
+  function populate(day) {
+    if(day.open&&!day.lastElementChild.innerHTML) day.lastElementChild.innerHTML=cards(days.get(day.dataset.day));
+  }
+  box.addEventListener('toggle',e=>{
+    if(e.target.dataset.day && box.contains(e.target)) populate(e.target);
+  },true);
+  el('match-month').onchange=el('match-map').onchange=draw;
+  for(const id of ['expand-days','latest-day']) el(id).onclick=()=>{
+    box.querySelectorAll('.day').forEach((day,i)=>{
+      day.open=id==='expand-days'||!i;
+      populate(day);
+    });
+  };
+  draw();
   function select(e) {
     const b=e.target.closest('[data-round]');
     if(!b || b.getAttribute('aria-pressed')==='true') return;
@@ -147,9 +214,127 @@ function matches(rows) {
   }
   box.onclick=box.onmouseover=box.onfocusin=select;
 }
-function reviews(rows,index) {
-  set('review-selector',list(rows,(r,i)=>`<button aria-pressed="${i===index}" data-review="${i}">${esc(r.title)}</button>`));
-  set('review-content',rows[index]?.html ?? '');
+function reviewTable(t) {
+  if(!t?.rows?.length) return '';
+  return `${t.title?`<h3>${esc(t.title)}</h3>`:''}<div class="table-scroll"><table>
+    <thead><tr>${list(t.headers,h=>`<th>${esc(h)}</th>`)}</tr></thead>
+    <tbody>${list(t.rows,row=>`<tr>${list(row,v=>`<td>${esc(v)}</td>`)}</tr>`)}</tbody></table></div>`;
+}
+const para=s=>s?`<p>${esc(s)}</p>`:'';
+function board(b) {
+  return `<article class="blame">
+    <small>${esc(b.scope)}</small><h3>${esc(b.map)}　${esc(b.scoreline)}</h3>
+    <strong class="bad">${esc(b.issue)}</strong>${list(b.paragraphs||[],para)}
+    <h4>责任排序</h4><div class="chain">${list(b.order,(name,i)=>`${i?' › ':''}<span>${esc(name)}</span>`)}</div>
+    ${list(b.reasons||[],x=>`<p><b>${esc(x.rank)} · ${esc(x.player)} ${esc(x.tag||'')}</b><br>${esc(x.detail)}</p>`)}
+    ${list(b.tables||[],reviewTable)}
+    ${b.keyRounds?.length?'<h4>致命回合</h4>':''}
+    ${list(b.keyRounds||[],x=>`<p><strong class="bad">R${esc(x.round)}</strong>　${esc(x.detail)}</p>`)}
+    ${para(b.closing)}${b.footnote?`<small>${esc(b.footnote)}</small>`:''}</article>`;
+}
+function playerCard(p) {
+  return `<article class="critique">
+    <div class="card-head"><h3>${esc(p.badge||'')} #${esc(p.rank)}　${esc(p.player)}</h3>
+      <strong>${esc(p.score)}/${esc(p.maxScore)}</strong></div>
+    <b>${esc(p.archetype)}</b>
+    ${p.score!=null?`<progress aria-label="锐评评分" value="${Number(p.score)}" max="${Number(p.maxScore)}"></progress>`:''}
+    ${para(p.summary)}${p.bullets?.length?`<ul>${list(p.bullets,s=>`<li>${esc(s)}</li>`)}</ul>`:''}
+    ${list(p.paragraphs||[],para)}${reviewTable(p.subTable)}
+    ${p.roast?`<blockquote>锐评：${esc(p.roast)}</blockquote>`:''}
+    ${p.advice?'<b>改进建议</b>'+para(p.advice):''}</article>`;
+}
+function issue(r) {
+  if(!r) return '暂无符合条件的复盘';
+  if(r.html&&!r.playerReviews?.length&&!r.blameBoards?.length&&!r.insights) return r.html;
+  const x=r.insights||{};
+  return `<small>${esc(r.date)}　${esc(r.record?.label)}</small><h1>${esc(r.title)}</h1>
+    ${para(r.headline)}${reviewTable(r.ranking)}
+    ${r.blameBoards?.length?'<h2>背锅排序专区</h2>'+list(r.blameBoards,board):''}
+    ${r.playerReviews?.length?'<h2>逐人锐评</h2>'+list(r.playerReviews,playerCard):''}
+    ${r.insights?'<h2>核心发现</h2>':''}${para(x.summary)}${list(x.tables||[],reviewTable)}
+    ${list(x.paragraphs||[],para)}
+    ${x.lineupAdvice?'<h3>下次五排分工建议</h3>'+reviewTable(x.lineupAdvice):''}
+    ${para(x.closing)}${r.footnote?`<footer>${esc(r.footnote)}</footer>`:''}
+    ${r.originalMarkdown?`<details class="source"><summary>查看完整 Markdown 原文</summary><pre>${esc(r.originalMarkdown)}</pre></details>`:''}`;
+}
+// Match build_site_data.py aliases only for statistics and lookup.
+const canonical=name=>({'手一直抖':'队友不给我反馈手一直抖','囍帖街主理人':'光芒似火','你自己':'MARS'})[name]||name;
+function leaderboard(rows) {
+  const people=new Map();
+  function person(raw) {
+    const player=canonical(raw);
+    if(!people.has(player)) people.set(player,{player,topBlameCount:0,top3BlameCount:0,blameAppearances:0,total:0,count:0});
+    return people.get(player);
+  }
+  for(const r of rows) {
+    for(const b of r.blameBoards||[]) b.order.forEach((name,i)=>{
+      const p=person(name);
+      p.topBlameCount+=i===0;
+      p.top3BlameCount+=i<3;
+      p.blameAppearances++;
+    });
+    for(const c of r.playerReviews||[]) {
+      const p=person(c.player);
+      if(c.score==null) continue;
+      if(!p.count) Object.assign(p,{latestScore:c.score,latestArchetype:c.archetype});
+      p.total+=c.score;
+      p.avgScore=Number((p.total/++p.count).toFixed(2));
+    }
+  }
+  return [...people.values()].sort((a,b)=>b.topBlameCount-a.topBlameCount||b.top3BlameCount-a.top3BlameCount||(a.player<b.player?-1:1));
+}
+function reviews(entries,stats) {
+  const rows=[...entries].sort((a,b)=>(b.date||'').localeCompare(a.date||''));
+  const range=el('blame-range'), sort=el('review-sort'), search=el('review-player');
+  rangeOptions('blame-range',Object.keys(stats.byMonth||{}));
+  function totals() {
+    const period=range.value;
+    const people=period==='30'?leaderboard(rows.filter(r=>inRange(r.date,period))):
+      period?stats.byMonth[period].blameLeaderboard:stats.blameLeaderboard||leaderboard(rows);
+    set('blame-stats',reviewTable({
+      headers:['玩家','头号背锅 · 第一责任次数','进前三锅次数','上榜场次','平均锐评 /10','最新称号','最新得分'],
+      rows:people.map(p=>[p.player,p.topBlameCount,p.top3BlameCount,p.blameAppearances,p.avgScore,p.latestArchetype,p.latestScore])
+    })||'暂无记录');
+  }
+  range.onchange=totals;
+  totals();
+  const nav=el('review-selector');
+  function render() {
+    const query=canonical(search.value.trim()).toLowerCase();
+    const groups=new Map();
+    for(const [i,r] of rows.entries()) {
+      const names=[...(r.playerReviews||[]).map(p=>p.player),...(r.blameBoards||[]).flatMap(b=>b.order),
+        ...(r.ranking?.rows||[]).map(row=>row[r.ranking.headers.indexOf('玩家')>=0?r.ranking.headers.indexOf('玩家'):0])];
+      if(query&&!names.some(n=>[n,canonical(n)].some(v=>String(v).toLowerCase().includes(query)))&&!r.html?.toLowerCase().includes(query)) continue;
+      const month=r.month||'其他';
+      if(!groups.has(month)) groups.set(month,[]);
+      groups.get(month).push(i);
+    }
+    const metric=r=>sort.value==='rate'?(r.record?.wins||0)/(r.matchesCount||1):sort.value==='count'?r.matchesCount||0:0;
+    let active;
+    nav.innerHTML=list([...groups],([month,ids],n)=>{
+      ids.sort((a,b)=>metric(rows[b])-metric(rows[a])||a-b);
+      active??=ids[0];
+      return `<details ${n?'':'open'}><summary>${esc(month)} (${ids.length}期)</summary>${list(ids,i=>{
+        const r=rows[i], mvp=r.playerReviews?.find(p=>p.rank===1);
+        const first=[...new Set((r.blameBoards||[]).map(b=>b.order[0]))];
+        return `<button aria-pressed="${i===active}" data-review="${i}">${esc(r.date||r.title)}
+          ${r.record?tag(`${r.record.wins}胜${r.record.losses}负`):''}
+          ${first.length?`<span>头号背锅 · ${first.map(esc).join(' / ')}</span>`:''}
+          ${mvp?`<span>MVP · ${esc(mvp.player)}</span>`:''}</button>`;
+      })}</details>`;
+    });
+    set('review-content',issue(rows[active]));
+  }
+  nav.onclick=e=>{
+    const b=e.target.closest('[data-review]');
+    if(!b) return;
+    nav.querySelectorAll('[data-review]').forEach(x=>x.setAttribute('aria-pressed',String(x===b)));
+    set('review-content',issue(rows[b.dataset.review]));
+    if(globalThis.innerWidth<=850) el('review-content').scrollIntoView();
+  };
+  sort.onchange=search.oninput=render;
+  render();
 }
 function init(data) {
   const tabs=[...document.querySelectorAll('.nav-tab')];
@@ -177,11 +362,7 @@ function init(data) {
     if(b) choose(Number(b.dataset.player));
   };
   matches(recent(data.matches));
-  reviews(data.reviews,0);
-  el('review-selector').onclick=e=>{
-    const b=e.target.closest('[data-review]');
-    if(b) reviews(data.reviews,Number(b.dataset.review));
-  };
+  reviews(data.reviews,data.reviewStats||{});
   el('loading-state').hidden=true;
   show('overview');
 }
