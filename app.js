@@ -7,7 +7,7 @@ const labels = {
   rating:'评分', matches:'场次', winRate:'胜率', kd:'K/D', kda:'KDA', acs:'ACS', adr:'ADR',
   headRate:'头率', fkDiff:'首杀差', kast:'KAST', kills:'击杀', deaths:'死亡', assists:'助攻',
   fk:'首杀', fd:'首死', fkWinRate:'首杀胜率', tradeKills:'补枪', tradedDeaths:'获补枪',
-  plants:'下包', defuses:'拆包', objectives:'下包 + 拆包', clutchCount:'残局', multi:'多杀',
+  plants:'下包', defuses:'拆包', objectives:'下包 + 拆包', clutchAttempts:'残局机会', clutchWins:'残局获胜', clutchRate:'残局胜率', multi:'多杀',
   tripleKillCount:'三杀', quadraKillCount:'四杀', pentaKillCount:'五杀', sixKillCount:'六杀',
   rounds:'回合', wins:'胜场', losses:'败场', damage:'伤害', hits:'命中', head:'头部', body:'身体', leg:'腿部',
   bodyRate:'身体占比', legRate:'腿部占比', fkWins:'首杀获胜', kastRounds:'KAST 回合', statsScore:'总分'
@@ -64,10 +64,10 @@ function aggregate(rows) {
   const sum=k=>rows.some(r=>r[k]==null)?null:rows.reduce((n,r)=>n+r[k],0);
   const ratio=(a,b,scale=1)=>a==null||!b?null:Number((scale*a/b).toFixed(2));
   const p={matches:rows.length,wins:rows.filter(r=>r.won).length};
-  for(const k of 'kills deaths assists damage head body leg fk plants defuses clutchCount rounds tripleKillCount quadraKillCount pentaKillCount sixKillCount fd fkWins tradeKills tradedDeaths kastRounds statsScore hits multi objectives'.split(' ')) p[k]=sum(k);
+  for(const k of 'kills deaths assists damage head body leg fk plants defuses clutchAttempts clutchWins rounds tripleKillCount quadraKillCount pentaKillCount sixKillCount fd fkWins tradeKills tradedDeaths kastRounds statsScore hits multi objectives'.split(' ')) p[k]=sum(k);
   for(const k of ['head','body','leg']) p[k+'Rate']=ratio(p[k],p.hits,100);
   return Object.assign(p,{
-    losses:p.matches-p.wins,winRate:ratio(p.wins,p.matches,100),
+    clutchRate:ratio(p.clutchWins,p.clutchAttempts,100),losses:p.matches-p.wins,winRate:ratio(p.wins,p.matches,100),
     kd:ratio(p.kills,p.deaths),kda:ratio(p.kills+p.assists,p.deaths),
     acs:ratio(p.statsScore,p.rounds),adr:ratio(p.damage,p.rounds),
     rating:ratio(sum('performanceScore'),p.matches),kast:ratio(p.kastRounds,p.rounds,100),
@@ -114,33 +114,37 @@ function overview(all,open) {
 }
 
 function radar(p,players) {
-  const axes=[['火力',['adr','acs']],['枪法',['headRate']],['突破',['fk']],['协同',['tradeKills','kast']],['战术',['plants','defuses','clutchCount']]];
-  const point=(i,r)=>[160+Math.sin(i*Math.PI*2/5)*r,145-Math.cos(i*Math.PI*2/5)*r].join(',');
+  const axes=[['火力',['adr','acs']],['枪法',['headRate']],['突破',['fk']],['协同',['tradeKills','kast']],['战术',['plants','defuses']],['残局',['clutchRate']]];
+  const point=(i,r)=>[160+Math.sin(i*Math.PI*2/axes.length)*r,145-Math.cos(i*Math.PI*2/axes.length)*r].join(',');
   const ring=r=>axes.map((_,i)=>point(i,r)).join(' ');
   const values=axes.map(([,keys],i)=>{
+    if(keys[0]==="clutchRate")return point(i,1.02*(p.clutchRate||0));
     const sum=keys.reduce((s,k)=>s+(p[k]||0)/(Math.max(...players.map(row=>row[k]||0))||1),0);
     return point(i,102*sum/keys.length);
   });
-  return `<svg viewBox="0 0 320 282" role="img" aria-label="队内相对能力雷达图">
+  return `<svg viewBox="0 0 320 298" role="img" aria-label="队内相对能力雷达图">
     ${list([1,2,3,4,5],n=>`<polygon points="${ring(n*20.4)}"/>`)}
     ${list(axes,([name],i)=>`<polyline points="160,145 ${point(i,102)}"/><text transform="translate(${point(i,133)})" dy="5">${name}</text>`)}
     <polygon class="shape" points="${values.join(' ')}"/>
     ${list(values,v=>`<circle transform="translate(${v})" r="3"/>`)}</svg>
     ${list(axes,([name,keys])=>`<div class="axis"><b>${name}</b><span>${keys.map(k=>labels[k]+' '+fmt(k,p[k])).join(' · ')}</span></div>`)}
+    <h4>残局明细 · ${p.clutchWins} 胜 / ${p.clutchAttempts} 次</h4>
+    ${list(p.clutchSplit.attempts.map((n,i)=>[n,i]),([n,i])=>`<div class="axis"><b>1v${i+1}</b><span>${n?p.clutchSplit.wins[i]+' / '+n+' · '+(100*p.clutchSplit.wins[i]/n).toFixed(1)+'%':'暂无样本'}</span></div>`)}
     <aside class="radar-guide" aria-label="能力指标说明">
       <h4>如何读图</h4>
-      <p>每项数值除以队内最高值，同一维度取等权平均。越靠外，越接近队内最佳。缺失项按 0 计算。</p>
+      <p>前五项按队内最高值折算，同一维度等权平均。残局直接显示胜率，外圈为 100%，无样本时在圆心占位。</p>
       <dl>
         <dt>火力</dt><dd>回合均伤（ADR）和每回合战斗得分（ACS）各占一半，反映持续输出能力。</dd>
         <dt>枪法</dt><dd>头率等于头部命中数除以头、身、腿的总命中数。它衡量命中部位，不计空枪。</dd>
         <dt>突破</dt><dd>拿到每回合第一个击杀的总次数，反映创造人数优势的贡献。首死不扣分。</dd>
         <dt>协同</dt><dd>补枪次数和近似 KAST 各占一半。队友阵亡后同回合 5 秒内击杀该名敌人算补枪。近似 KAST 统计有击杀、存活或阵亡后被队友补枪的回合占比，不含助攻。</dd>
-        <dt>战术</dt><dd>下包、拆包和残局获胜次数各占三分之一，反映围绕爆能器和残局的贡献。</dd>
+        <dt>战术</dt><dd>下包和拆包次数各占一半，反映承担目标任务的频率。</dd>
+        <dt>残局</dt><dd>按击杀顺序估算。己方只剩一人且仍有对手时，每队每回合只记一次，按当时敌人数归类。赢下回合即算成功，含爆炸或拆包取胜。重复阵亡、阵亡后击杀等无法可靠还原的回合不计。</dd>
       </dl>
       <small>累计次数受出场数影响，比较时请参考场次和分工。</small>
     </aside>`;
 }
-const stats=['rating','kills','deaths','assists','kd','kda','acs','adr','headRate','fk','fd','fkDiff','kast','tradeKills','tradedDeaths','plants','defuses','clutchCount','multi','damage','rounds'];
+const stats=['rating','kills','deaths','assists','kd','kda','acs','adr','headRate','fk','fd','fkDiff','kast','tradeKills','tradedDeaths','plants','defuses','clutchWins','clutchAttempts','clutchRate','multi','damage','rounds'];
 function profile(players,index) {
   const p=players[index], hits=['head','body','leg'];
   set('player-pills',list(players,(x,i)=>`<button role="tab" aria-selected="${i===index}" data-player="${i}">${esc(x.name)}</button>`));
@@ -161,6 +165,7 @@ function feed(m,i) {
   const tone=name=>m.scoreboard.some(p=>p.account===name && p.isAlly)?'good':'bad';
   const events=[...r.events].sort((a,b)=>a.seconds-b.seconds);
   return `<h3>R${r.roundNum+1} · ${r.isAttack?'进攻':'防守'} · ${r.isRoundWon?'胜':'负'} · ${esc(r.roundResult)}</h3>
+    ${r.clutchExcluded?`<small>残局未计入 · ${esc(r.clutchExcluded)}</small>`:list(r.clutches,e=>`<div>残局 · ${esc(m.scoreboard[e.slot].person||m.scoreboard[e.slot].account)} · 1v${e.enemies} · ${e.won?'胜':'负'}</div>`)}
     <small>自对局开始计时（秒）</small>${list(events,e=>`<div class="event"><time>${e.seconds}s</time><span class="${tone(e.killer)}">${esc(e.killer)}</span> → <span class="${tone(e.victim)}">${esc(e.victim)}</span></div>`)||'本回合无击杀事件'}`;
 }
 function matchCard(m,n) {
