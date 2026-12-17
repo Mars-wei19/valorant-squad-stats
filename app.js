@@ -127,7 +127,18 @@ function radar(p,players) {
     <polygon class="shape" points="${values.join(' ')}"/>
     ${list(values,v=>`<circle transform="translate(${v})" r="3"/>`)}</svg>
     ${list(axes,([name,keys])=>`<div class="axis"><b>${name}</b><span>${keys.map(k=>labels[k]+' '+fmt(k,p[k])).join(' · ')}</span></div>`)}
-    <small>各指标除以队内最高值，同维度取平均。</small>`;
+    <aside class="radar-guide" aria-label="能力指标说明">
+      <h4>如何读图</h4>
+      <p>每项数值除以队内最高值，同一维度取等权平均。越靠外，越接近队内最佳。缺失项按 0 计算。</p>
+      <dl>
+        <dt>火力</dt><dd>回合均伤（ADR）和每回合战斗得分（ACS）各占一半，反映持续输出能力。</dd>
+        <dt>枪法</dt><dd>头率等于头部命中数除以头、身、腿的总命中数。它衡量命中部位，不计空枪。</dd>
+        <dt>突破</dt><dd>拿到每回合第一个击杀的总次数，反映创造人数优势的贡献。首死不扣分。</dd>
+        <dt>协同</dt><dd>补枪次数和近似 KAST 各占一半。队友阵亡后同回合 5 秒内击杀该名敌人算补枪。近似 KAST 统计有击杀、存活或阵亡后被队友补枪的回合占比，不含助攻。</dd>
+        <dt>战术</dt><dd>下包、拆包和残局获胜次数各占三分之一，反映围绕爆能器和残局的贡献。</dd>
+      </dl>
+      <small>累计次数受出场数影响，比较时请参考场次和分工。</small>
+    </aside>`;
 }
 const stats=['rating','kills','deaths','assists','kd','kda','acs','adr','headRate','fk','fd','fkDiff','kast','tradeKills','tradedDeaths','plants','defuses','clutchCount','multi','damage','rounds'];
 function profile(players,index) {

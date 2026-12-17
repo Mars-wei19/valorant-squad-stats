@@ -85,6 +85,12 @@ svg text{stroke:none;fill:var(--ink);text-anchor:middle}
 circle{fill:var(--cyan);stroke:none}
 .axis{border-bottom:1px solid var(--line);padding:7px 0;font-size:13px}
 .axis:last-of-type{margin-bottom:12px}
+.radar-guide{font-size:13px;line-height:1.6;color:#bdcad8}
+.radar-guide h4{margin:16px 0 5px;color:var(--ink);font-size:14px}
+.radar-guide p{margin:0}
+.radar-guide dl{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:8px 12px;margin:12px 0}
+.radar-guide dt{color:var(--cyan);font-weight:600}
+.radar-guide dd{margin:0}
 .bar{display:flex;height:12px;gap:2px;margin-bottom:10px}
 .bar span,.legend span{--hit:var(--cyan);color:var(--hit)}
 .bar span:first-child,.legend span:first-child{--hit:var(--red)}
