@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>无畏契约五排战绩档案库</title>
+  <meta name="description" content="无畏契约五排全量战绩档案、个人能力画像、回合击杀时间轴与夜场复盘锐评。">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%230F1923'/%3E%3Cpath d='M6 8h5l5 10 5-10h5L18.5 24h-5z' fill='%23FF4655'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <div class="hud-backdrop" aria-hidden="true"></div>
+
+  <div class="app-shell">
+    <!-- 顶部战绩英雄区 -->
+    <header class="hero" id="hero-section">
+      <div class="hero-top">
+        <div class="hero-brand">
+          <div class="brand-kicker">
+            <span class="kicker-dot"></span>
+            <span>VALORANT SQUAD ARCHIVE</span>
+            <span class="kicker-sep">//</span>
+            <span id="hero-period">加载数据中...</span>
+          </div>
+          <h1 class="hero-title">五排战绩档案库</h1>
+          <p class="hero-subtitle" id="hero-subtitle">按实际操作者归档本地对局，覆盖全员战绩、回合击杀轴与夜场复盘。</p>
+        </div>
+        <div class="hero-meta-badges" id="hero-badges"></div>
+      </div>
+
+      <!-- KPI 指标带 -->
+      <section class="kpi-grid" id="kpi-grid" aria-label="团队全局战绩概览"></section>
+
+      <!-- 队内荣誉榜 -->
+      <section class="highlights-panel" aria-label="队内荣誉榜">
+        <div class="panel-header-inline">
+          <div class="panel-title-group">
+            <span class="tag-accent">HONORS</span>
+            <h2>队内荣誉榜</h2>
+          </div>
+          <span class="panel-hint" id="highlights-threshold">统计门槛：至少 2 场</span>
+        </div>
+        <div class="highlights-grid" id="highlights-grid"></div>
+      </section>
+    </header>
+
+    <!-- 粘性主导航 -->
+    <nav class="main-nav" aria-label="主视图切换">
+      <div class="nav-inner" role="tablist">
+        <button class="nav-tab is-active" role="tab" aria-selected="true" data-view="overview" id="tab-overview">
+          <span class="tab-index">01</span>
+          <span class="tab-label">全员综合榜</span>
+        </button>
+        <button class="nav-tab" role="tab" aria-selected="false" data-view="player" id="tab-player">
+          <span class="tab-index">02</span>
+          <span class="tab-label">个人战绩档案</span>
+        </button>
+        <button class="nav-tab" role="tab" aria-selected="false" data-view="matches" id="tab-matches">
+          <span class="tab-index">03</span>
+          <span class="tab-label">对局中心</span>
+        </button>
+        <button class="nav-tab" role="tab" aria-selected="false" data-view="reviews" id="tab-reviews">
+          <span class="tab-index">04</span>
+          <span class="tab-label">战绩锐评</span>
+        </button>
+      </div>
+    </nav>
+
+    <!-- 主内容区 -->
+    <main class="main-content" id="main-content">
+      <div class="loading-state" id="loading-state">
+        <div class="loading-bar"></div>
+        <p>正在读取战绩档案数据...</p>
+      </div>
+
+      <!-- 视图 1：全员综合榜 -->
+      <section class="view-section is-active" id="view-overview" role="tabpanel" aria-labelledby="tab-overview" hidden>
+        <div class="section-bar">
+          <div>
+            <h2 class="section-title">全员综合战绩榜</h2>
+            <p class="section-desc">点击表头按该列升降序排列，点击任意操作者行查看个人完整档案。</p>
+          </div>
+          <div class="sort-status" id="overview-sort-status"></div>
+        </div>
+        <div class="hud-card table-card">
+          <div class="table-scroll">
+            <table class="data-table overview-table" id="overview-table">
+              <thead>
+                <tr id="overview-thead-row"></tr>
+              </thead>
+              <tbody id="overview-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- 视图 2：个人战绩档案 -->
+      <section class="view-section" id="view-player" role="tabpanel" aria-labelledby="tab-player" hidden>
+        <div class="section-bar">
+          <div>
+            <h2 class="section-title">个人战绩档案</h2>
+            <p class="section-desc">按操作者汇总多账号表现，支持特工池、地图胜率与逐场战绩回溯。</p>
+          </div>
+        </div>
+        <div class="player-pills" id="player-pills" role="tablist" aria-label="选择操作者"></div>
+        <div id="player-profile-container"></div>
+      </section>
+
+      <!-- 视图 3：对局中心与回合时间轴 -->
+      <section class="view-section" id="view-matches" role="tabpanel" aria-labelledby="tab-matches" hidden>
+        <div class="section-bar">
+          <div>
+            <h2 class="section-title">对局中心与回合时间轴</h2>
+            <p class="section-desc">按时间倒序展示每场对局，展开查看 10 人计分板及逐回合击杀顺序。</p>
+          </div>
+          <div class="matches-filter-meta" id="matches-meta"></div>
+        </div>
+        <div class="matches-list" id="matches-list"></div>
+      </section>
+
+      <!-- 视图 4：战绩锐评专栏 -->
+      <section class="view-section" id="view-reviews" role="tabpanel" aria-labelledby="tab-reviews" hidden>
+        <div class="section-bar">
+          <div>
+            <h2 class="section-title">战绩锐评专栏</h2>
+            <p class="section-desc">基于本地对局记分板与逐回合击杀事件整理的夜场复盘记录。</p>
+          </div>
+        </div>
+        <div class="review-selector" id="review-selector"></div>
+        <div class="hud-card review-article-wrap" id="review-content"></div>
+      </section>
+    </main>
+
+    <!-- 数据口径说明页脚 -->
+    <footer class="hud-footer" id="footer-section">
+      <div class="footer-head">
+        <div class="panel-title-group">
+          <span class="tag-accent">SPEC</span>
+          <h2>数据口径与统计说明</h2>
+        </div>
+        <div class="footer-gen-time" id="footer-gen-time"></div>
+      </div>
+      <div class="definitions-grid" id="definitions-grid"></div>
+      <div class="footer-bottom">
+        <span>数据源：./data.json（纯静态本地归档）</span>
+        <span id="footer-pending-note"></span>
+      </div>
+    </footer>
+  </div>
+
+  <script src="./app.js" defer></script>
+</body>
+</html>
