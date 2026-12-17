@@ -357,8 +357,10 @@ function reviews(entries,stats) {
   sort.onchange=search.oninput=render;
   render();
 }
+const tabs=[...document.querySelectorAll('.nav-tab')];
+let initialView=tabs.find(tab=>tab.dataset.view===location.hash.slice(1))?.dataset.view || 'overview';
+tabs.forEach(tab=>tab.onclick=()=>{initialView=tab.dataset.view;});
 function init(data) {
-  const tabs=[...document.querySelectorAll('.nav-tab')];
   function show(view) {
     tabs.forEach(tab=>{
       const name=tab.dataset.view, active=name===view;
@@ -385,9 +387,9 @@ function init(data) {
   matches(recent(data.matches));
   reviews(data.reviews,data.reviewStats||{});
   el('loading-state').hidden=true;
-  show('overview');
+  show(initialView);
 }
-fetch('./data.json').then(response=>{
+fetch('./data.json',{cache:'no-cache'}).then(response=>{
   if(!response.ok) throw Error(response.status);
   return response.json();
 }).then(init).catch(error=>{
