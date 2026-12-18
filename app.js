@@ -128,9 +128,18 @@ function radar(p,players) {
     <polygon class="shape" points="${values.join(' ')}"/>
     ${list(values,v=>`<circle transform="translate(${v})" r="3"/>`)}</svg>
     ${list(axes,([name,keys])=>`<div class="axis"><b>${name}</b><span>${keys.map(k=>labels[k]+' '+fmt(k,p[k])).join(' · ')}</span></div>`)}
-    <h4>残局明细 · ${p.clutchWins} 胜 / ${p.clutchAttempts} 次 · ${fmt('clutchRate',p.clutchRate)}</h4>
-    <small>败局残局击杀 ${p.clutchLossKills} 人 · 各组列出胜场 / 次数、胜率和均分</small>
-    ${list(p.clutchSplit.attempts.map((n,i)=>[n,i]),([n,i])=>`<div class="axis"><b>1v${i+1}</b><span>${n?p.clutchSplit.wins[i]+' / '+n+' · '+(100*p.clutchSplit.wins[i]/n).toFixed(1)+'% · '+(p.clutchSplit.points[i]/n).toFixed(1)+' 分':'暂无样本'}</span></div>`)}
+    <section class="clutch-detail">
+      <h4>残局专项分析</h4>
+      <div class="clutch-grid">${list([['每次平均击杀',p.clutchAvgKills],['单次最高击杀',p.clutchMaxKills],['多杀次数',p.clutchMulti],['极限惜败次数',p.clutchCloseLoss]],([label,v])=>`<div>${label}<b>${v??'—'}</b></div>`)}</div>
+      <div class="table-scroll"><table aria-label="按初始敌人数统计残局">
+        <thead><tr>${list(['残局','次数','获胜','胜率','败局击杀','均分'],x=>`<th>${x}</th>`)}</tr></thead>
+        <tbody>${p.clutchSplit.attempts.map((n,i)=>`<tr><th scope="row">1v${i+1}</th><td>${n}</td><td>${p.clutchSplit.wins[i]}</td><td>${n?(100*p.clutchSplit.wins[i]/n).toFixed(1)+'%':'—'}</td><td>${p.clutchSplit.lossKills[i]}</td><td>${n?(p.clutchSplit.points[i]/n).toFixed(1):'—'}</td></tr>`).join('')}</tbody>
+        <tfoot><tr><th scope="row">合计</th><td>${p.clutchAttempts}</td><td>${p.clutchWins}</td><td>${fmt('clutchRate',p.clutchRate)}</td><td>${p.clutchLossKills}</td><td>${p.clutchScore??'—'}</td></tr></tfoot>
+      </table></div>
+      <p>只统计独自作战后的击杀。单次击杀至少 2 人算多杀，从 1v多打到双方各剩 1 人后落败算极限惜败。</p>
+      <p>胜局得 100 分。败局按初始敌人数计分，1v1 和 1v2 每杀 20 分，1v3、1v4、1v5 分别为 22、24、26 分，最高 90 分。</p>
+      <small>击杀记录无法完整还原经济、站位、技能、剩余时间和保枪决策。表现分仅供队内参考，不推断保枪或扣分。</small>
+    </section>
     <aside class="radar-guide" aria-label="能力指标说明">
       <h4>如何读图</h4>
       <p>前五项按队内最高值折算，同一维度等权平均。残局取每次表现分的平均值，外圈为 100 分，无样本时在圆心占位。</p>
@@ -140,7 +149,7 @@ function radar(p,players) {
         <dt>突破</dt><dd>拿到每回合第一个击杀的总次数，反映创造人数优势的贡献。首死不扣分。</dd>
         <dt>协同</dt><dd>补枪次数和近似 KAST 各占一半。队友阵亡后同回合 5 秒内击杀该名敌人算补枪。近似 KAST 统计有击杀、存活或阵亡后被队友补枪的回合占比，不含助攻。</dd>
         <dt>战术</dt><dd>下包和拆包次数各占一半，反映承担目标任务的频率。</dd>
-        <dt>残局</dt><dd>按击杀顺序估算。己方只剩一人且仍有对手时，每队每回合只记一次，按当时敌人数归类。赢下回合即算成功，含爆炸或拆包取胜。每次赢得 100 分，输时只算独自作战后亲手击杀的敌人，每人 20 分，最高 80 分。例，1v5 击杀 3 人后落败得 60 分，胜率仍记负。重复阵亡、阵亡后击杀等存疑回合不计。分值为队内自定，无法区分保枪击杀和有效回防。</dd>
+        <dt>残局</dt><dd>按击杀顺序估算。己方只剩一人且仍有对手时，每队每回合只记一次，按当时敌人数归类。赢下回合即算成功，含爆炸或拆包取胜。重复阵亡、阵亡后击杀等存疑回合不计。</dd>
       </dl>
       <small>累计次数受出场数影响，比较时请参考场次和分工。</small>
     </aside>`;
@@ -166,7 +175,7 @@ function feed(m,i) {
   const tone=name=>m.scoreboard.some(p=>p.account===name && p.isAlly)?'good':'bad';
   const events=[...r.events].sort((a,b)=>a.seconds-b.seconds);
   return `<h3>R${r.roundNum+1} · ${r.isAttack?'进攻':'防守'} · ${r.isRoundWon?'胜':'负'} · ${esc(r.roundResult)}</h3>
-    ${r.clutchExcluded?`<small>残局未计入 · ${esc(r.clutchExcluded)}</small>`:list(r.clutches,e=>`<div>残局 · ${esc(m.scoreboard[e.slot].person||m.scoreboard[e.slot].account)} · 1v${e.enemies} · ${e.kills} 杀 · ${e.won?'胜':'负'} · ${e.points} 分</div>`)}
+    ${r.clutchExcluded?`<small>残局未计入 · ${esc(r.clutchExcluded)}</small>`:list(r.clutches,e=>`<div>残局 · ${esc(m.scoreboard[e.slot].person||m.scoreboard[e.slot].account)} · 1v${e.enemies} · ${e.kills} 杀 · ${e.won?'胜':'负'} · ${e.points} 分${e.closeLoss?' · 极限惜败':''}</div>`)}
     <small>自对局开始计时（秒）</small>${list(events,e=>`<div class="event"><time>${e.seconds}s</time><span class="${tone(e.killer)}">${esc(e.killer)}</span> → <span class="${tone(e.victim)}">${esc(e.victim)}</span></div>`)||'本回合无击杀事件'}`;
 }
 function matchCard(m,n) {

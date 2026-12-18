@@ -219,3 +219,14 @@ details h3{margin-top:24px}
 .review-table{margin:16px 0}
 .review-table>small{display:block;margin-top:6px;color:var(--muted)}
 .review-article-wrap .review-quote{margin:12px 0;padding:12px 16px;border-left:3px solid var(--cyan);background:rgba(0,229,190,.08);color:var(--ink)}
+
+.clutch-detail{font-size:13px;line-height:1.55;color:#bdcad8}
+.clutch-detail h4{color:var(--ink);margin:18px 0 10px;font-size:15px}
+.clutch-grid{display:grid;grid-template-columns:1fr 1fr;gap:7px;margin-bottom:8px}
+.clutch-grid div{padding:8px 10px;background:var(--bg);border-radius:5px}
+.clutch-grid b{display:block;color:var(--cyan);font-size:20px;font-variant-numeric:tabular-nums}
+.clutch-detail :is(td,th){padding:7px 3px;text-align:right;font-variant-numeric:tabular-nums}
+.clutch-detail tr>:first-child{text-align:left}
+.clutch-detail tfoot{color:var(--cyan);font-weight:600}
+.clutch-detail p{margin:10px 0}
+@media(max-width:420px){.clutch-detail table{font-size:11px}.clutch-detail :is(td,th){padding:6px 1px}}
