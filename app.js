@@ -18,6 +18,30 @@ const result = m => `<b class="${m.won?'good':'bad'}">${m.won?'胜':'负'}　${e
 const recent = rows => [...rows].sort((a,b)=>b.time.localeCompare(a.time));
 const tag = text => `<span class="badge">${esc(text)}</span>`;
 
+function countUp() {
+  if (!globalThis.requestAnimationFrame || globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
+  const counters = [...document.querySelectorAll('#kpi-grid strong')].map(node=>{
+    const end=node.textContent;
+    const decimals=end.match(/\.(\d+)/)?.[1].length || 0;
+    node.style.minWidth=node.getBoundingClientRect().width+'px';
+    return {node,end,decimals,value:parseFloat(end)};
+  }).filter(c=>Number.isFinite(c.value));
+  const start=performance.now();
+  function tick(now) {
+    const t=Math.min(1,Math.max(0,(now-start)/320));
+    for(const {node,end,decimals,value} of counters) {
+      node.textContent=t===1?end:(value*(1-(1-t)**3)).toFixed(decimals)+(end.endsWith('%')?'%':'');
+      if(t===1) node.style.minWidth='';
+    }
+    if(t<1) requestAnimationFrame(tick);
+  }
+  tick(start);
+}
+
+function stagger(panel) {
+  panel.querySelectorAll('.hud-card').forEach((card,i)=>card.style.setProperty('--delay',i*30+'ms'));
+}
+
 function hero(s,h,definitions) {
   el('hero-period').textContent = s.start+' — '+s.end;
   set('hero-badges',tag(s.wins+' 胜')+tag(s.losses+' 负'));
@@ -27,6 +51,7 @@ function hero(s,h,definitions) {
     ['防守胜率',fmt('winRate',s.defenseWinRate),''],['已归档人数',s.playerCount,'人']
   ];
   set('kpi-grid',list(kpis,([title,value,unit])=>`<div><small>${title}</small><strong>${value}</strong> ${unit}</div>`));
+  countUp();
   el('highlights-threshold').textContent='统计门槛：至少 '+h[0].minMatches+' 场';
   set('highlights-grid',list(h,x=>`<div><small>${labels[x.metric]}</small><strong>${fmt(x.metric,x.value)}</strong><div>${x.winners.map(esc).join(' / ')}</div></div>`));
   el('footer-gen-time').textContent='生成时间 '+s.generatedAt;
@@ -125,8 +150,8 @@ function radar(p,players) {
   return `<svg viewBox="0 0 320 298" role="img" aria-label="队内相对能力雷达图">
     ${list([1,2,3,4,5],n=>`<polygon points="${ring(n*20.4)}"/>`)}
     ${list(axes,([name],i)=>`<polyline points="160,145 ${point(i,102)}"/><text transform="translate(${point(i,133)})" dy="5">${name}</text>`)}
-    <polygon class="shape" points="${values.join(' ')}"/>
-    ${list(values,v=>`<circle transform="translate(${v})" r="3"/>`)}</svg>
+    <g class="radar-data"><polygon class="shape" points="${values.join(' ')}"/>
+    ${list(values,v=>`<circle transform="translate(${v})" r="3"/>`)}</g></svg>
     ${list(axes,([name,keys])=>`<div class="axis"><b>${name}</b><span>${keys.map(k=>labels[k]+' '+fmt(k,p[k])).join(' · ')}</span></div>`)}
     <section class="clutch-detail">
       <h4>残局专项分析</h4>
@@ -140,8 +165,7 @@ function radar(p,players) {
       <p>胜局得 100 分。败局按初始敌人数计分，1v1 和 1v2 每杀 20 分，1v3、1v4、1v5 分别为 22、24、26 分，最高 90 分。</p>
       <small>击杀记录无法完整还原经济、站位、技能、剩余时间和保枪决策。表现分仅供队内参考，不推断保枪或扣分。</small>
     </section>
-    <aside class="radar-guide" aria-label="能力指标说明">
-      <h4>如何读图</h4>
+    <details class="radar-guide"><summary>如何读图 · 能力指标说明</summary>
       <p>前五项按队内最高值折算，同一维度等权平均。残局取每次表现分的平均值，外圈为 100 分，无样本时在圆心占位。</p>
       <dl>
         <dt>火力</dt><dd>回合均伤（ADR）和每回合战斗得分（ACS）各占一半，反映持续输出能力。</dd>
@@ -152,9 +176,27 @@ function radar(p,players) {
         <dt>残局</dt><dd>按击杀顺序估算。己方只剩一人且仍有对手时，每队每回合只记一次，按当时敌人数归类。赢下回合即算成功，含爆炸或拆包取胜。重复阵亡、阵亡后击杀等存疑回合不计。</dd>
       </dl>
       <small>累计次数受出场数影响，比较时请参考场次和分工。</small>
-    </aside>`;
+    </details>`;
 }
 const stats=['rating','kills','deaths','assists','kd','kda','acs','adr','headRate','fk','fd','fkDiff','kast','tradeKills','tradedDeaths','plants','defuses','clutchWins','clutchAttempts','clutchRate','clutchScore','clutchLossKills','multi','damage','rounds'];
+function analysisCard(a) {
+  const sample=a.isFallback?'基础数据 · 待首次锐评':
+    `基于 ${a.matchesSample} 场全量战绩 · 更新于 ${esc(a.updatedAt)}`;
+  return `<section class="hud-card analysis">
+    <header class="card-head"><h3>个人数据分析与阶段锐评</h3><small>${sample}</small></header>
+    ${a.needsRefresh?`<span class="badge gold">待刷新 · 新增 ${a.newMatchesSinceReview} 场 · 建议更新锐评</span>`:''}
+    <h4>${esc(a.archetype)}</h4>
+    <div class="traits">${list(a.tags,tag)}</div>
+    <p>${esc(a.analysis)}</p>
+    ${a.isFallback?'':`<div class="comparison">
+      <div><b class="good">核心优势</b>${bullets(a.strengths)}</div>
+      <div><b class="bad">明显短板</b>${bullets(a.weaknesses)}</div>
+    </div>
+    <blockquote><small>阶段锐评</small>${esc(a.roast)}</blockquote>`}
+    <footer><b>下阶段建议</b> ${esc(a.focus)}</footer>
+  </section>`;
+}
+
 function profile(players,index) {
   const p=players[index], hits=['head','body','leg'];
   set('player-pills',list(players,(x,i)=>`<button role="tab" aria-selected="${i===index}" data-player="${i}">${esc(x.name)}</button>`));
@@ -162,10 +204,15 @@ function profile(players,index) {
     <div class="profile-grid">
     <section class="hud-card"><h3>能力画像</h3>${radar(p,players)}</section>
     <div class="side">
+      ${analysisCard(p.profileAnalysis)}
+      <section class="hud-card"><h3>常用特工池</h3><div class="agents">${list(p.agents,a=>`<div><b>${esc(a.agent)}</b>　${a.matches} 场 · ${fmt('winRate',a.winRate)}<small>ACS ${fmt('acs',a.acs)}　K/D ${fmt('kd',a.kd)}</small></div>`)}</div></section>
+      <section class="hud-card"><h3>地图维度战绩</h3>
+        <div class="agents">${list(p.maps,m=>`<div><b>${esc(m.map)}</b>　${fmt('winRate',m.winRate)}
+          <small>${m.wins} 胜 ${m.losses} 负 · K/D ${fmt('kd',m.kd)}</small></div>`)}</div>
+        <details class="map-details"><summary>地图完整数据</summary>${table(['地图'],['matches','wins','losses','winRate',...stats],p.maps,m=>`<td>${esc(m.map)}</td>`)}</details>
+      </section>
       <section class="hud-card"><h3>命中分布 · ${p.hits}</h3><div class="bar">${list(hits,k=>`<span style="width:${p[k+'Rate']||0}%"></span>`)}</div>
       <div class="legend">${list(hits,k=>`<span>${labels[k]} ${p[k]} · ${fmt(k+'Rate',p[k+'Rate'])}</span>`)}</div></section>
-      <section class="hud-card"><h3>常用特工池</h3><div class="agents">${list(p.agents,a=>`<div><b>${esc(a.agent)}</b>　${a.matches} 场 · ${fmt('winRate',a.winRate)}<small>ACS ${fmt('acs',a.acs)}　K/D ${fmt('kd',a.kd)}</small></div>`)}</div></section>
-      <section class="hud-card"><h3>地图战绩</h3>${table(['地图'],['matches','wins','losses','winRate',...stats],p.maps,m=>`<td>${esc(m.map)}</td>`)}</section>
     </div></div>
     <section class="hud-card"><h3>逐场历史 · ${p.matches} 场</h3>${table(['时间','地图','比分','特工','账号'],stats,recent(p.history),m=>`<td>${esc(m.time)}</td><td>${esc(m.map)}</td><td>${result(m)}</td><td>${esc(m.agent)}</td><td>${esc(m.account)}</td>`)}</section>`);
 }
@@ -382,13 +429,17 @@ function init(data) {
       tab.setAttribute('aria-selected',String(active));
       tab.classList.toggle('is-active',active);
       const panel=el('view-'+name);
+      if(active) stagger(panel);
       panel.hidden=!active;
       panel.classList.toggle('is-active',active);
     });
   }
   tabs.forEach(tab=>tab.onclick=()=>show(tab.dataset.view));
   hero(data.summary,data.highlights,data.meta.definitions);
-  const choose=i=>profile(data.players,i);
+  const choose=i=>{
+    profile(data.players,i);
+    stagger(el('player-profile-container'));
+  };
   overview(data.players,i=>{
     choose(i);
     show('player');
