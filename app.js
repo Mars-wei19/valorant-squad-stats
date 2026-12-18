@@ -100,12 +100,12 @@ function aggregate(rows) {
   });
 }
 function overview(all,open) {
-  rangeOptions('overview-range',all.flatMap(p=>p.history.map(m=>m.time.slice(0,7))),true);
+  rangeOptions('overview-range',all.flatMap(p=>p.history.map(m=>m.sessionDate.slice(0,7))),true);
   let players=all;
   el('overview-range').onchange=()=>{
     const range=el('overview-range').value;
     players=range?all.flatMap(p=>{
-      const rows=p.history.filter(m=>inRange(m.time.slice(0,10),range));
+      const rows=p.history.filter(m=>inRange(m.sessionDate,range));
       return rows.length?[{name:p.name,...aggregate(rows)}]:[];
     }):all;
     draw();
@@ -245,7 +245,7 @@ function matchCard(m,n) {
 }
 function matches(rows) {
   const box=el('matches-list');
-  options('match-month','全部月份',rows.map(m=>m.month));
+  options('match-month','全部月份',rows.map(m=>m.sessionDate.slice(0,7)));
   options('match-map','全部地图',rows.map(m=>m.map));
   let days;
   function draw() {
@@ -253,9 +253,9 @@ function matches(rows) {
     days=new Map();
     let count=0;
     rows.forEach((m,i)=>{
-      if((month&&month!==m.month)||(map&&map!==m.map)) return;
-      if(!days.has(m.date)) days.set(m.date,[]);
-      days.get(m.date).push(i);
+      if((month&&month!==m.sessionDate.slice(0,7))||(map&&map!==m.map)) return;
+      if(!days.has(m.sessionDate)) days.set(m.sessionDate,[]);
+      days.get(m.sessionDate).push(i);
       count++;
     });
     set('matches-meta',count+' 场对局');
